@@ -29,6 +29,40 @@ export type HighlightState = "active" | "move" | "target";
 export type HighlightMap = Map<string, HighlightState>;
 export type EncounterPhase = "node-map" | "combat" | "reward" | "event" | "shop" | "run-complete";
 export type RunOutcome = "victory" | "defeat" | null;
+export type DebugOverlayId = "grid" | "reach" | "turn" | "run";
+
+export type DebugOverlayState = Record<DebugOverlayId, boolean>;
+
+export type DebugTurnEntry = {
+  unitId: string;
+  name: string;
+  team: Team;
+  hp: number;
+  maxHp: number;
+  isActive: boolean;
+  statuses: string[];
+};
+
+export type DebugState = {
+  toggles: DebugOverlayState;
+  selectionMode: SelectionMode;
+  phase: EncounterPhase;
+  encounterId: string | null;
+  arenaId: string | null;
+  currentNodeId: string;
+  currentNodeLabel: string;
+  highlightCounts: Record<HighlightState, number>;
+  turnOrder: DebugTurnEntry[];
+  runSummary: {
+    status: RunState["status"];
+    gold: number;
+    warriorHp: number;
+    warriorMaxHp: number;
+    completedNodes: number;
+    pathLength: number;
+    outcomeReason: string | null;
+  };
+};
 
 type Listener = () => void;
 
@@ -43,7 +77,7 @@ type EffectBundle = {
 const AI_STEP_DELAY_MS = 450;
 
 function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
+  return new Promise((resolve) => globalThis.setTimeout(resolve, ms));
 }
 
 function createWarriorSnapshot(): UnitRuntimeState {
@@ -59,12 +93,19 @@ function createWarriorSnapshot(): UnitRuntimeState {
     hp: warrior.stats.hp,
     shield: 0,
     cooldowns: Object.fromEntries(warrior.abilities.map((abilityId) => [abilityId, 0])),
+    cooldownModifiers: Object.fromEntries(warrior.abilities.map((abilityId) => [abilityId, 0])),
     abilityPower: Object.fromEntries(warrior.abilities.map((abilityId) => [abilityId, 0])),
+    passives: [],
     statuses: {
       stunTurns: 0,
       slowTurns: 0,
       bleedTurns: 0,
       shieldDuration: 0,
+    },
+    combatFlags: {
+      movedThisTurn: false,
+      heavyStepArmed: false,
+      lastWallTriggered: false,
     },
     turn: {
       mainAvailable: true,
@@ -82,24 +123,86 @@ function createInitialRunState(): RunState {
     completedNodeIds: ["start"],
     warrior: createWarriorSnapshot(),
     upgrades: [],
-    gold: 25,
+    gold: 10,
     status: "in_progress",
     nodePath: ["start"],
     outcomeReason: null,
   };
 }
 
-function getRewardChoices(acquiredUpgradeIds: string[], nodeId: string): UpgradeDefinition[] {
+function getDeterministicOffset(seed: string, modulo: number): number {
+  return Math.abs(seed.split("").reduce((sum, character) => sum + character.charCodeAt(0), 0)) % Math.max(modulo, 1);
+}
+
+export function getRewardChoices(acquiredUpgradeIds: string[], nodeId: string): UpgradeDefinition[] {
   const pool = upgradeDefinitions.filter((upgrade) => !acquiredUpgradeIds.includes(upgrade.id));
 
   if (pool.length <= 3) {
     return pool;
   }
 
-  const offset = Math.abs(
-    nodeId.split("").reduce((sum, character) => sum + character.charCodeAt(0), 0),
-  ) % pool.length;
-  return [...pool.slice(offset), ...pool.slice(0, offset)].slice(0, 3);
+  const categoryOrder = ["attribute", "skill", "passive"] as const;
+  const chosenIds = new Set<string>();
+  const choices: UpgradeDefinition[] = [];
+
+  for (const category of categoryOrder) {
+    const categoryPool = pool.filter((upgrade) => upgrade.category === category);
+
+    if (categoryPool.length === 0) {
+      continue;
+    }
+
+    const index = getDeterministicOffset(`${nodeId}-${category}`, categoryPool.length);
+    const choice = categoryPool[index];
+    if (!chosenIds.has(choice.id)) {
+      chosenIds.add(choice.id);
+      choices.push(choice);
+    }
+  }
+
+  if (choices.length < 3) {
+    const remaining = pool.filter((upgrade) => !chosenIds.has(upgrade.id));
+    const offset = getDeterministicOffset(nodeId, remaining.length);
+    for (const upgrade of [...remaining.slice(offset), ...remaining.slice(0, offset)]) {
+      if (choices.length >= 3) {
+        break;
+      }
+      choices.push(upgrade);
+    }
+  }
+
+  return choices.slice(0, 3);
+}
+
+function createDefaultDebugOverlayState(): DebugOverlayState {
+  return {
+    grid: false,
+    reach: false,
+    turn: false,
+    run: false,
+  };
+}
+
+function getUnitStatusList(unit: UnitRuntimeState): string[] {
+  const statuses: string[] = [];
+
+  if (unit.shield > 0) {
+    statuses.push(`shield:${unit.shield}`);
+  }
+
+  if (unit.statuses.stunTurns > 0) {
+    statuses.push(`stun:${unit.statuses.stunTurns}`);
+  }
+
+  if (unit.statuses.slowTurns > 0) {
+    statuses.push(`slow:${unit.statuses.slowTurns}`);
+  }
+
+  if (unit.statuses.bleedTurns > 0) {
+    statuses.push(`bleed:${unit.statuses.bleedTurns}`);
+  }
+
+  return statuses;
 }
 
 export class CombatController {
@@ -122,6 +225,8 @@ export class CombatController {
   private currentNodeId: string = "start";
 
   private eventMessage: string | null = null;
+
+  private debugOverlays: DebugOverlayState = createDefaultDebugOverlayState();
 
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
@@ -188,6 +293,57 @@ export class CombatController {
 
   getEventMessage(): string | null {
     return this.eventMessage;
+  }
+
+  getDebugState(): DebugState {
+    const currentNode = this.getCurrentNode();
+    const highlights = this.getHighlightedTiles();
+    const highlightCounts: Record<HighlightState, number> = {
+      active: 0,
+      move: 0,
+      target: 0,
+    };
+
+    for (const state of highlights.values()) {
+      highlightCounts[state] += 1;
+    }
+
+    return {
+      toggles: { ...this.debugOverlays },
+      selectionMode: this.selectionMode,
+      phase: this.phase,
+      encounterId: this.combatState.combatId === "empty" ? null : this.combatState.combatId,
+      arenaId: this.combatState.combatId === "empty" ? null : this.combatState.arenaId,
+      currentNodeId: this.currentNodeId,
+      currentNodeLabel: currentNode?.label ?? "Camp",
+      highlightCounts,
+      turnOrder: this.combatState.turnOrder
+        .map((unitId) => getUnitById(this.combatState, unitId))
+        .filter((unit): unit is UnitRuntimeState => Boolean(unit && unit.alive))
+        .map((unit) => ({
+          unitId: unit.id,
+          name: unit.name,
+          team: unit.team,
+          hp: unit.hp,
+          maxHp: unit.stats.hp,
+          isActive: unit.id === this.combatState.currentUnitId,
+          statuses: getUnitStatusList(unit),
+        })),
+      runSummary: {
+        status: this.runState.status,
+        gold: this.runState.gold,
+        warriorHp: this.runState.warrior.hp,
+        warriorMaxHp: this.runState.warrior.stats.hp,
+        completedNodes: this.runState.completedNodeIds.length,
+        pathLength: this.runState.nodePath.length,
+        outcomeReason: this.runState.outcomeReason,
+      },
+    };
+  }
+
+  toggleDebugOverlay(overlayId: DebugOverlayId): void {
+    this.debugOverlays[overlayId] = !this.debugOverlays[overlayId];
+    this.emit();
   }
 
   getHighlightedTiles(): HighlightMap {
@@ -331,6 +487,7 @@ export class CombatController {
       this.combatState = this.createEncounterState(node.encounterId ?? "");
       this.ensureDefaultSelection();
       this.emit();
+      void this.progressTurnLoop();
       return;
     }
 
@@ -398,6 +555,7 @@ export class CombatController {
     this.runOutcome = null;
     this.currentNodeId = "start";
     this.eventMessage = null;
+    this.debugOverlays = createDefaultDebugOverlayState();
     this.emit();
   }
 
@@ -503,6 +661,14 @@ export class CombatController {
       ...warrior.abilityPower,
       ...this.runState.warrior.abilityPower,
     };
+    warrior.cooldownModifiers = {
+      ...warrior.cooldownModifiers,
+      ...this.runState.warrior.cooldownModifiers,
+    };
+    warrior.passives = [...this.runState.warrior.passives];
+    warrior.combatFlags.movedThisTurn = false;
+    warrior.combatFlags.heavyStepArmed = false;
+    warrior.combatFlags.lastWallTriggered = false;
     warrior.turn.movementRemaining = warrior.stats.movement;
   }
 
@@ -516,6 +682,8 @@ export class CombatController {
     this.runState.warrior.stats = { ...warrior.stats };
     this.runState.warrior.hp = warrior.hp;
     this.runState.warrior.abilityPower = { ...warrior.abilityPower };
+    this.runState.warrior.cooldownModifiers = { ...warrior.cooldownModifiers };
+    this.runState.warrior.passives = [...warrior.passives];
     this.runState.warrior.alive = warrior.alive;
   }
 
@@ -543,6 +711,21 @@ export class CombatController {
     if (modifiers.abilityPower) {
       for (const [abilityId, value] of Object.entries(modifiers.abilityPower)) {
         this.runState.warrior.abilityPower[abilityId] = (this.runState.warrior.abilityPower[abilityId] ?? 0) + value;
+      }
+    }
+
+    if (modifiers.cooldownReduction) {
+      for (const [abilityId, value] of Object.entries(modifiers.cooldownReduction)) {
+        this.runState.warrior.cooldownModifiers[abilityId] =
+          (this.runState.warrior.cooldownModifiers[abilityId] ?? 0) + value;
+      }
+    }
+
+    if (modifiers.passiveIds) {
+      for (const passiveId of modifiers.passiveIds) {
+        if (!this.runState.warrior.passives.includes(passiveId)) {
+          this.runState.warrior.passives.push(passiveId);
+        }
       }
     }
 
@@ -650,11 +833,9 @@ export class CombatController {
     }
 
     if (node.kind === "combat") {
-      this.runState.gold += 18;
+      this.runState.gold += 16;
     } else if (node.kind === "elite") {
-      this.runState.gold += 28;
-    } else if (node.kind === "boss") {
-      this.runState.gold += 40;
+      this.runState.gold += 24;
     }
   }
 
