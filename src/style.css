@@ -1,0 +1,337 @@
+:root {
+  color-scheme: dark;
+  font-family: "Segoe UI", "Trebuchet MS", sans-serif;
+  background:
+    radial-gradient(circle at top, rgba(118, 48, 46, 0.25), transparent 36%),
+    linear-gradient(180deg, #1a1318 0%, #0f0d12 100%);
+  color: #f5ede3;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+.app-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  min-height: 100vh;
+}
+
+.viewport-panel {
+  position: relative;
+  overflow: hidden;
+  min-height: 100vh;
+}
+
+.viewport-panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(15, 13, 18, 0.1) 0%, rgba(15, 13, 18, 0.55) 100%),
+    radial-gradient(circle at center, transparent 50%, rgba(0, 0, 0, 0.22) 100%);
+}
+
+.viewport-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.hud-panel {
+  position: relative;
+  z-index: 1;
+  padding: 20px;
+  background: rgba(14, 12, 17, 0.88);
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(20px);
+}
+
+.hud-root {
+  display: grid;
+  gap: 16px;
+}
+
+.hud-card {
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(40, 30, 36, 0.88), rgba(24, 20, 28, 0.94));
+  box-shadow: 0 14px 24px rgba(0, 0, 0, 0.2);
+}
+
+.hud-card h1,
+.hud-card h2,
+.hud-card p {
+  margin: 0;
+}
+
+.hud-title h1 {
+  margin-top: 4px;
+  font-size: 1.55rem;
+}
+
+.eyebrow {
+  display: inline-block;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #d1a47a;
+}
+
+.turn-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 72px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.pill.ally {
+  background: rgba(53, 127, 93, 0.22);
+  color: #86e5b5;
+}
+
+.pill.enemy {
+  background: rgba(156, 63, 82, 0.22);
+  color: #ff9db0;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px 14px;
+  margin-top: 10px;
+}
+
+.stat-grid span {
+  color: #cdbdb3;
+}
+
+.action-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.action-help {
+  margin-top: 12px;
+  color: #d9cabf;
+}
+
+.action-buttons button,
+.hud-result button {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  padding: 12px 14px;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.04);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  transition:
+    transform 120ms ease,
+    border-color 120ms ease,
+    background 120ms ease;
+}
+
+.action-buttons button:hover:not(:disabled),
+.hud-result button:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 216, 177, 0.34);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.action-buttons button.is-selected {
+  background: rgba(206, 124, 89, 0.18);
+  border-color: rgba(248, 178, 122, 0.55);
+}
+
+.action-buttons button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.action-buttons span,
+.hud-result span {
+  color: #d6a57f;
+  font-size: 0.8rem;
+}
+
+.enemy-list,
+.log-list,
+.reward-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.node-map {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.node-cell {
+  min-height: 58px;
+  border-radius: 12px;
+  padding: 8px;
+  font-size: 0.8rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.node-cell.is-empty {
+  background: transparent;
+  border-color: transparent;
+}
+
+.node-cell.is-complete {
+  background: rgba(74, 116, 89, 0.18);
+  border-color: rgba(116, 190, 145, 0.28);
+}
+
+.node-cell.is-available {
+  background: rgba(206, 124, 89, 0.16);
+  border-color: rgba(248, 178, 122, 0.38);
+}
+
+.node-cell.is-current {
+  box-shadow: inset 0 0 0 1px rgba(255, 231, 171, 0.4);
+}
+
+.node-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.node-actions button,
+.reward-list button {
+  width: 100%;
+  text-align: left;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  padding: 12px;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+}
+
+.node-actions button span,
+.reward-list button span {
+  display: block;
+  margin-top: 4px;
+  color: #d2c5bc;
+}
+
+.upgrade-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.upgrade-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(214, 165, 127, 0.14);
+  color: #f0d8c3;
+  font-size: 0.82rem;
+}
+
+.muted-copy {
+  margin-top: 10px !important;
+  color: #d0bfb5;
+}
+
+.enemy-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.enemy-row.is-down {
+  opacity: 0.55;
+}
+
+.log-list p {
+  padding: 9px 10px;
+  border-radius: 10px;
+  font-size: 0.94rem;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.log-damage {
+  border-left: 3px solid #ff7f87;
+}
+
+.log-status {
+  border-left: 3px solid #7ac8ff;
+}
+
+.log-turn {
+  border-left: 3px solid #ffd37f;
+}
+
+.hud-result {
+  border-color: rgba(255, 214, 168, 0.25);
+}
+
+@media (max-width: 1080px) {
+  .app-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .viewport-panel {
+    min-height: 58vh;
+  }
+
+  .hud-panel {
+    border-left: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+}

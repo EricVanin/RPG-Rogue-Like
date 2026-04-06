@@ -1,0 +1,118 @@
+import type { UnitDefinition } from "../simulation/types";
+
+export const unitDefinitions: Record<string, UnitDefinition> = {
+  warrior: {
+    id: "warrior",
+    name: "Warrior",
+    role: "player",
+    team: "player",
+    stats: {
+      hp: 32,
+      attack: 8,
+      defense: 4,
+      movement: 3,
+      initiative: 6,
+    },
+    abilities: ["slash", "shield-bash", "whirlwind", "guard"],
+    tags: ["frontline", "starter"],
+    visuals: {
+      modelId: "warrior-proxy",
+      scale: 1,
+    },
+  },
+  raider: {
+    id: "raider",
+    name: "Raider",
+    role: "melee",
+    team: "enemy",
+    stats: {
+      hp: 20,
+      attack: 6,
+      defense: 2,
+      movement: 3,
+      initiative: 4,
+    },
+    abilities: ["raider-strike"],
+    tags: ["melee", "aggressive"],
+    visuals: {
+      modelId: "raider-proxy",
+      scale: 1,
+    },
+  },
+  "cult-archer": {
+    id: "cult-archer",
+    name: "Cult Archer",
+    role: "ranged",
+    team: "enemy",
+    stats: {
+      hp: 15,
+      attack: 6,
+      defense: 1,
+      movement: 3,
+      initiative: 5,
+    },
+    abilities: ["cult-shot"],
+    tags: ["ranged", "pressure"],
+    visuals: {
+      modelId: "cult-archer-proxy",
+      scale: 1,
+    },
+  },
+  "bone-acolyte": {
+    id: "bone-acolyte",
+    name: "Bone Acolyte",
+    role: "caster",
+    team: "enemy",
+    stats: {
+      hp: 16,
+      attack: 5,
+      defense: 2,
+      movement: 3,
+      initiative: 5,
+    },
+    abilities: ["bone-hex"],
+    tags: ["caster", "debuff"],
+    visuals: {
+      modelId: "bone-acolyte-proxy",
+      scale: 1,
+    },
+  },
+  "iron-warden": {
+    id: "iron-warden",
+    name: "Iron Warden",
+    role: "elite",
+    team: "enemy",
+    stats: {
+      hp: 30,
+      attack: 8,
+      defense: 5,
+      movement: 2,
+      initiative: 6,
+    },
+    abilities: ["warden-strike", "warden-guard"],
+    tags: ["elite", "durable"],
+    visuals: {
+      modelId: "iron-warden-proxy",
+      scale: 1.15,
+    },
+  },
+  "fallen-captain": {
+    id: "fallen-captain",
+    name: "Fallen Captain",
+    role: "boss",
+    team: "enemy",
+    stats: {
+      hp: 38,
+      attack: 9,
+      defense: 4,
+      movement: 3,
+      initiative: 7,
+    },
+    abilities: ["captain-strike", "captain-cleave", "captain-guard"],
+    tags: ["boss", "frontline", "bleed"],
+    visuals: {
+      modelId: "fallen-captain-proxy",
+      scale: 1.18,
+    },
+  },
+};
