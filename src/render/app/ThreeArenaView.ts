@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import warriorIdleUrl from "../../../assets/units/warrior/warrior-idle.png";
 import { tileKey, type GridPosition } from "../../shared/utils/grid";
 import type { CombatRenderState } from "../adapters/combatToRenderState";
 
@@ -10,12 +11,61 @@ type UnitVisual = {
   hitbox: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;
 };
 
+export type ProjectedPoint = {
+  x: number;
+  y: number;
+  visible: boolean;
+};
+
 function createTileMaterial(color: string): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
     color,
     roughness: 0.95,
     metalness: 0.05,
   });
+}
+
+type ArenaTheme = {
+  background: string;
+  floor: string;
+  tileEven: string;
+  tileOdd: string;
+  accent: string;
+};
+
+let warriorSpriteTexture: THREE.Texture | null = null;
+
+function getWarriorSpriteTexture(): THREE.Texture {
+  if (warriorSpriteTexture) {
+    return warriorSpriteTexture;
+  }
+
+  warriorSpriteTexture = new THREE.TextureLoader().load(warriorIdleUrl);
+  warriorSpriteTexture.colorSpace = THREE.SRGBColorSpace;
+  warriorSpriteTexture.minFilter = THREE.LinearFilter;
+  warriorSpriteTexture.magFilter = THREE.LinearFilter;
+
+  return warriorSpriteTexture;
+}
+
+function getArenaTheme(arenaId: string): ArenaTheme {
+  if (arenaId === "ember-court") {
+    return {
+      background: "#1a1210",
+      floor: "#2b1b16",
+      tileEven: "#4a3026",
+      tileOdd: "#3b241d",
+      accent: "#ff9a5f",
+    };
+  }
+
+  return {
+    background: "#120f14",
+    floor: "#1c1720",
+    tileEven: "#312734",
+    tileOdd: "#281f2b",
+    accent: "#ffbb66",
+  };
 }
 
 export class ThreeArenaView {
@@ -43,13 +93,17 @@ export class ThreeArenaView {
 
   private readonly tileSize = 1;
 
+  private floorMesh: THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial>;
+
+  private currentArenaId = "stone-arena";
+
   constructor(
     private container: HTMLElement,
     private onTileSelected: (position: GridPosition) => void,
   ) {
     this.scene.background = new THREE.Color("#120f14");
-    this.camera.position.set(5.8, 9, 5.8);
-    this.camera.lookAt(0, 0, 0);
+    this.camera.position.set(-7.9, 6.7, 9.6);
+    this.camera.lookAt(0.4, 0, 0.2);
 
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
@@ -68,7 +122,7 @@ export class ThreeArenaView {
     rimLight.position.set(-5, 7, -5);
     this.scene.add(rimLight);
 
-    const floor = new THREE.Mesh(
+    this.floorMesh = new THREE.Mesh(
       new THREE.BoxGeometry(10.5, 0.35, 10.5),
       new THREE.MeshStandardMaterial({
         color: "#1c1720",
@@ -76,9 +130,9 @@ export class ThreeArenaView {
         metalness: 0,
       }),
     );
-    floor.position.set(0, -0.25, 0);
-    floor.receiveShadow = true;
-    this.scene.add(floor);
+    this.floorMesh.position.set(0, -0.25, 0);
+    this.floorMesh.receiveShadow = true;
+    this.scene.add(this.floorMesh);
 
     this.renderer.domElement.addEventListener("pointerdown", this.handlePointerDown);
     window.addEventListener("resize", this.handleResize);
@@ -87,8 +141,25 @@ export class ThreeArenaView {
   }
 
   update(renderState: CombatRenderState): void {
+    this.syncArenaTheme(renderState.arenaId);
     this.syncTiles(renderState);
     this.syncUnits(renderState);
+  }
+
+  projectGridPosition(position: GridPosition, worldY = 0.08): ProjectedPoint {
+    const width = this.container.clientWidth;
+    const height = this.container.clientHeight;
+
+    if (width <= 0 || height <= 0) {
+      return { x: 0, y: 0, visible: false };
+    }
+
+    const projected = this.gridToWorld(position).setY(worldY).project(this.camera);
+    return {
+      x: (projected.x * 0.5 + 0.5) * width,
+      y: (-projected.y * 0.5 + 0.5) * height,
+      visible: projected.z >= -1 && projected.z <= 1,
+    };
   }
 
   dispose(): void {
@@ -154,11 +225,13 @@ export class ThreeArenaView {
   };
 
   private syncTiles(renderState: CombatRenderState): void {
+    const theme = getArenaTheme(renderState.arenaId);
+
     if (this.tileMeshes.size === 0) {
       for (const tile of renderState.tiles) {
         const mesh = new THREE.Mesh(
           new THREE.BoxGeometry(0.92, 0.16, 0.92),
-          createTileMaterial((tile.position.x + tile.position.y) % 2 === 0 ? "#312734" : "#281f2b"),
+          createTileMaterial((tile.position.x + tile.position.y) % 2 === 0 ? theme.tileEven : theme.tileOdd),
         );
         mesh.position.copy(this.gridToWorld(tile.position));
         mesh.position.y = 0;
@@ -175,12 +248,12 @@ export class ThreeArenaView {
         continue;
       }
 
-      let color = (tile.position.x + tile.position.y) % 2 === 0 ? "#312734" : "#281f2b";
+      let color = (tile.position.x + tile.position.y) % 2 === 0 ? theme.tileEven : theme.tileOdd;
       let emissive = "#000000";
 
       if (tile.highlight === "active") {
         color = "#5c4f41";
-        emissive = "#ffbb66";
+        emissive = theme.accent;
       } else if (tile.highlight === "move") {
         color = "#29493d";
         emissive = "#3bc47f";
@@ -192,6 +265,17 @@ export class ThreeArenaView {
       mesh.material.color.set(color);
       mesh.material.emissive.set(emissive);
     }
+  }
+
+  private syncArenaTheme(arenaId: string): void {
+    if (this.currentArenaId === arenaId) {
+      return;
+    }
+
+    const theme = getArenaTheme(arenaId);
+    this.currentArenaId = arenaId;
+    this.scene.background = new THREE.Color(theme.background);
+    this.floorMesh.material.color.set(theme.floor);
   }
 
   private syncUnits(renderState: CombatRenderState): void {
@@ -250,41 +334,18 @@ export class ThreeArenaView {
 
   private createWarriorVisual(): UnitVisual {
     const group = new THREE.Group();
-
-    const baseMaterial = new THREE.MeshStandardMaterial({ color: "#d8d4d2", roughness: 0.7, metalness: 0.45 });
-    const leatherMaterial = new THREE.MeshStandardMaterial({ color: "#5b3d30", roughness: 0.95, metalness: 0.05 });
-    const accentMaterial = new THREE.MeshStandardMaterial({ color: "#d55343", roughness: 0.8, metalness: 0.1 });
-    const shieldMaterial = new THREE.MeshStandardMaterial({ color: "#d88437", roughness: 0.85, metalness: 0.15 });
-
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.55, 6), baseMaterial);
-    body.position.y = 0.35;
-    body.castShadow = true;
-    group.add(body);
-
-    const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.28, 0.36), baseMaterial);
-    helmet.position.set(0, 0.72, 0);
-    helmet.castShadow = true;
-    group.add(helmet);
-
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.38), leatherMaterial);
-    visor.position.set(0.03, 0.68, 0);
-    group.add(visor);
-
-    const crest = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.28, 0.42), accentMaterial);
-    crest.position.set(0, 0.92, 0);
-    group.add(crest);
-
-    const shield = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.44, 0.42), shieldMaterial);
-    shield.position.set(-0.32, 0.42, 0);
-    shield.rotation.z = 0.2;
-    shield.castShadow = true;
-    group.add(shield);
-
-    const sword = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.48, 0.08), leatherMaterial);
-    sword.position.set(0.34, 0.42, 0);
-    sword.rotation.z = -0.35;
-    sword.castShadow = true;
-    group.add(sword);
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: getWarriorSpriteTexture(),
+        transparent: true,
+        alphaTest: 0.08,
+        depthWrite: false,
+      }),
+    );
+    sprite.center.set(0.5, 0.08);
+    sprite.scale.set(1.45, 1.55, 1);
+    sprite.position.set(0.02, 0.02, 0.06);
+    group.add(sprite);
 
     return this.attachSharedUnitBits(group);
   }

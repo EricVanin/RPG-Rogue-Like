@@ -10,6 +10,7 @@ export type RenderTile = {
 
 export type RenderUnit = {
   id: string;
+  name: string;
   definitionId: string;
   team: "player" | "enemy";
   role: string;
@@ -18,9 +19,11 @@ export type RenderUnit = {
   maxHp: number;
   shield: number;
   isActive: boolean;
+  statusTags: string[];
 };
 
 export type CombatRenderState = {
+  arenaId: string;
   width: number;
   height: number;
   tiles: RenderTile[];
@@ -45,6 +48,7 @@ export function createCombatRenderState(combatState: CombatState, highlights: Hi
     .filter((unit) => unit.alive)
     .map((unit) => ({
       id: unit.id,
+      name: unit.name,
       definitionId: unit.definitionId,
       team: unit.team,
       role: unit.role,
@@ -53,9 +57,16 @@ export function createCombatRenderState(combatState: CombatState, highlights: Hi
       maxHp: unit.stats.hp,
       shield: unit.shield,
       isActive: unit.id === combatState.currentUnitId,
+      statusTags: [
+        unit.statuses.stunTurns > 0 ? `Stun ${unit.statuses.stunTurns}` : "",
+        unit.statuses.slowTurns > 0 ? `Slow ${unit.statuses.slowTurns}` : "",
+        unit.statuses.bleedTurns > 0 ? `Bleed ${unit.statuses.bleedTurns}` : "",
+        unit.shield > 0 ? `Shield ${unit.shield}` : "",
+      ].filter(Boolean),
     }));
 
   return {
+    arenaId: combatState.arenaId,
     width: combatState.width,
     height: combatState.height,
     tiles,
